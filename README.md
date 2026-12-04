@@ -1,93 +1,254 @@
-# EventMaster — Deployment
+# EventMaster-deploy
 
-## 1. Описание
+Репозиторий для развёртывания приложения EventMaster.
 
-EventMaster — веб-приложение для планирования мероприятий. В рамках практического занятия приложение подготовлено к локальному продакшен-развертыванию с использованием Docker, Nginx, HTTPS и Gunicorn.
+Здесь находятся настройки Docker Compose, Nginx, HTTPS и GitHub Actions.
 
-Приложение разворачивается локально и не публикуется в Интернете.
+Исходный код приложения хранится отдельно:
 
-## 2. Архитектура
+[EventMaster](https://github.com/YOUR_GITHUB_USERNAME/EventMaster)
 
-Схема взаимодействия:
+## Что используется
 
-Браузер → Nginx → Flask (Gunicorn) → Firebase
+| Компонент | Назначение |
+|---|---|
+| Docker | Контейнеризация приложения |
+| Docker Compose | Запуск и управление контейнерами |
+| Nginx | Обработка входящих запросов |
+| HTTPS | Защищённое соединение |
+| mkcert | Создание локальных SSL-сертификатов |
+| GitHub Actions | Автоматическая сборка |
+| GHCR | Хранение Docker-образов |
 
-- Nginx — единая точка входа, обработка HTTPS, сжатие и перенаправление запросов.
-- Flask — серверная часть приложения.
-- Gunicorn — продакшен-сервер Python.
-- Firebase Firestore — облачная база данных.
-- Firebase Authentication — авторизация пользователей.
+## Структура
 
-## 3. Сервисы
+```text
+EventMaster-deploy/
+├── .github/
+│   └── workflows/
+│       └── docker-build.yml
+├── nginx/
+│   └── nginx.conf
+├── certs/
+│   └── .gitkeep
+├── screenshots/
+├── docker-compose.yml
+└── README.md
+```
 
-| Сервис | Технология | Порт | Сервер |
-|---|---|---|---|
-| Nginx | Nginx | 80, 443 | Nginx |
-| Приложение | Flask | 5000 | Gunicorn |
-| База данных | Firebase Firestore | — | Firebase |
-| Авторизация | Firebase Authentication | — | Firebase |
+Исходный код приложения не хранится в этом репозитории.
 
-## 4. Переменные окружения и секреты
+## Требования
 
-- FIREBASE_CREDENTIALS_PATH — путь к ключу Firebase Admin SDK.
+Для запуска необходимы:
 
-Сервисный ключ Firebase не хранится в Git и подключается через Docker Compose secret.
+- Windows, Linux или macOS;
+- Git;
+- Docker Desktop;
+- Docker Compose;
+- mkcert;
+- локальный репозиторий EventMaster.
 
-## 5. Запуск
+## Подготовка
 
-В папке deploy:
+Оба репозитория должны находиться в одной папке:
+
+```text
+Вебка/
+├── EventMaster/
+└── EventMaster-deploy/
+```
+
+Клонирование:
+
+```powershell
+git clone https://github.com/YOUR_GITHUB_USERNAME/EventMaster.git
+
+git clone https://github.com/YOUR_GITHUB_USERNAME/EventMaster-deploy.git
+```
+
+## Настройка HTTPS
+
+Для локального HTTPS используется mkcert.
+
+Установка локального центра сертификации:
+
+```powershell
+mkcert -install
+```
+
+Создание сертификата:
+
+```powershell
+cd EventMaster-deploy
+
+mkdir certs
+
+mkcert -key-file certs/localhost-key.pem -cert-file certs/localhost.pem eventmaster.localhost localhost
+```
+
+Сертификаты остаются на компьютере и не загружаются в GitHub.
+
+## Настройка Firebase
+
+Firebase используется приложением EventMaster.
+
+Сервисный ключ необходимо хранить отдельно от исходного кода и передавать контейнеру при запуске.
+
+Файл с ключом не должен попадать в GitHub.
+
+Путь к ключу и его имя должны соответствовать настройкам `docker-compose.yml` и приложения.
+
+## Запуск приложения
+
+Перейди в папку репозитория:
+
+```powershell
+cd EventMaster-deploy
+```
+
+Сборка и запуск:
 
 ```powershell
 docker compose up --build -d
 ```
 
-## 6. Проверка контейнеров
+Проверка контейнеров:
 
 ```powershell
 docker compose ps
 ```
 
-## 7. Просмотр журналов
+Открытие приложения:
 
-```powershell
-docker compose logs app
-docker compose logs nginx
-```
+https://eventmaster.localhost
 
-## 8. Остановка
+## Остановка приложения
 
 ```powershell
 docker compose down
 ```
 
-## 9. Адрес приложения
+Просмотр журналов:
 
-https://eventmaster.localhost
+```powershell
+docker compose logs -f
+```
 
-HTTP автоматически перенаправляется на HTTPS.
+Журнал приложения:
 
-## 10. Скриншоты
+```powershell
+docker compose logs -f app
+```
 
-В папке screenshots должны находиться:
+Журнал Nginx:
 
-- docker.png — запущенные контейнеры;
-- network.png — проверка запросов в браузере;
-- github-actions.png — успешная сборка Docker-образа.
+```powershell
+docker compose logs -f nginx
+```
 
-## 11. Ошибки
+## GitHub Actions
 
-При выполнении работы могут возникнуть ошибки установки Docker, mkcert, загрузки Docker-образов, подключения Firebase и настройки локального сертификата.
+Автоматическая сборка организована между двумя репозиториями.
 
-Причины ошибок проверяются с помощью Docker-журналов, браузерных инструментов разработчика и проверки конфигурационных файлов.
+### Как работает
 
-## 12. Публикация на реальном сервере
+1. Разработчик отправляет изменения в `main` репозитория EventMaster.
+2. Workflow `notify-deploy.yml` отправляет событие в EventMaster-deploy.
+3. Workflow `docker-build.yml` получает исходный код обоих репозиториев.
+4. Docker собирает образ приложения.
+5. Образ публикуется в GitHub Container Registry (GHCR).
 
-Для публикации EventMaster в Интернете потребуется арендовать сервер, зарегистрировать домен, настроить DNS, получить публичный TLS-сертификат, настроить защиту сервера и обеспечить соответствие требованиям законодательства в отношении персональных данных.
+Сборка также может быть запущена вручную через вкладку Actions.
 
-Также необходимо организовать безопасное хранение секретов и автоматическое обновление приложения.
+### Необходимые секреты
 
-## 13. CI/CD
+В репозитории EventMaster:
 
-GitHub Actions используется для автоматической проверки сборки Docker-образа при изменении репозитория.
+- `DEPLOY_REPO_TOKEN` — токен для отправки события во второй репозиторий.
 
-Дополнительно можно настроить публикацию Docker-образов в GitHub Container Registry и автоматическое обновление приложения на сервере.
+В репозитории EventMaster-deploy:
+
+- `REPOS_READ_TOKEN` — токен для получения исходного кода основного репозитория, если он приватный.
+
+`GITHUB_TOKEN` для публикации образа предоставляется GitHub Actions автоматически.
+
+## Переменные окружения и секреты
+
+Секретные данные не хранятся в репозитории.
+
+Используются следующие конфигурационные данные:
+
+- `FIREBASE_CREDENTIALS_PATH` — путь к ключу Firebase;
+- `DEPLOY_REPO_TOKEN` — токен уведомления второго репозитория;
+- `REPOS_READ_TOKEN` — токен доступа к исходному коду;
+- `GITHUB_TOKEN` — автоматический токен GitHub Actions.
+
+Значения секретов не указываются в документации.
+
+## Устранение ошибок
+
+### Контейнер с таким именем уже существует
+
+Ошибка:
+
+```text
+Conflict. The container name is already in use
+```
+
+Решение:
+
+```powershell
+docker rm -f eventmaster_app
+docker rm -f eventmaster_nginx
+docker compose up -d
+```
+
+### Не удаётся подключиться по HTTPS
+
+Проверь наличие сертификатов в `certs`, корректность путей в Nginx и установку локального центра сертификации mkcert.
+
+### Контейнер приложения не запускается
+
+Посмотри журнал:
+
+```powershell
+docker compose logs app
+```
+
+### Ошибка подключения Firebase
+
+Проверь наличие сервисного ключа, путь к нему и настройки доступа Firebase.
+
+## Публикация на реальном сервере
+
+Для публикации EventMaster в Интернете необходимо:
+
+1. Арендовать сервер.
+2. Установить Docker и Docker Compose.
+3. Настроить домен и DNS.
+4. Выпустить действующий SSL/TLS-сертификат.
+5. Настроить Nginx.
+6. Передать секреты Firebase безопасным способом.
+7. Настроить автоматическое обновление приложения из GHCR.
+8. Проверить доступность приложения и защиту данных.
+
+Локальный адрес `eventmaster.localhost` для публичного доступа не используется.
+
+## Скриншоты
+
+Результаты практической работы сохраняются в папке `screenshots/`.
+
+Рекомендуется приложить:
+
+- список запущенных контейнеров;
+- результат `docker compose ps`;
+- страницу EventMaster с HTTPS;
+- вкладку Network браузера;
+- успешную сборку GitHub Actions.
+
+## Автор
+
+Гудков Пётр Андреевич
+
+Учебный проект.
